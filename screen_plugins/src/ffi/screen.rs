@@ -93,6 +93,14 @@ pub extern "C" fn post_screen_publish(json_in: *const c_char, json_out: *mut c_c
     )
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn post_screen_sync(json_in: *const c_char, json_out: *mut c_char) -> i32 {
+    finish(
+        json_out,
+        parse_in(json_in).and_then(|req| project::screen_sync(&req)),
+    )
+}
+
 
 /// 首次加载：生成隐藏对话 id、压缩代码摘要与优化提示词（不调用 AI）。
 #[unsafe(no_mangle)]

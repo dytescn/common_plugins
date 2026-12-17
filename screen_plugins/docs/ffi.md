@@ -35,9 +35,10 @@ FFI-Symbol: screen_list
 | `screen_stop` | `post_screen_stop` | 停止大屏 |
 | `screen_clis` | `post_screen_clis` | 发送 clis 调试命令 |
 | `screen_logs` | `post_screen_logs` | 读取大屏日志末尾 |
-| `screen_read_source` | `post_screen_read_source` | 读取 screen 对应 web 项目源文件 |
-| `screen_edit` | `post_screen_edit` | 按预设/替换修改源码并同步部署目录触发自动刷新 |
-| `screen_publish` | `post_screen_publish` | 升级版本、打包并执行 `dytes publish` |
+| `screen_read_source` | `post_screen_read_source` | 读取 screen 对应 web 项目源文件（index.html / js / css） |
+| `screen_edit` | `post_screen_edit` | 按预设/替换/write_file 修改源码，有构建脚本时自动构建并同步部署目录触发自动刷新 |
+| `screen_sync` | `post_screen_sync` | 构建并快速同步到 screen 部署目录（更新 dytes.lock），不发布 |
+| `screen_publish` | `post_screen_publish` | 升级版本、构建（deno task build / pack）并执行 `dytes publish` + 同步部署 |
 | `screen_first_load` | `post_screen_first_load` | 首次加载：生成隐藏对话 id、压缩代码摘要与优化提示词 |
 | `screen_first_load_apply` | `post_screen_first_load_apply` | 解析 AI 返回的 JSON ops，应用到目录并写改动日志 |
 | `chat` | `post_chat` | 对话入口（chatllm `chat_plugins` 阶段回调） |

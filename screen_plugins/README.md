@@ -1,18 +1,18 @@
 # screen_plugins
 
-`common_plugins` 中的 `screen` 数字大屏操作插件。用于在 AI 对话（`chat_plugins`）中查询、启动、停止、刷新和调试 `screen` 大屏。
+`common_plugins` 中的 `screen` 数字大屏操作插件。用于在 AI 对话（`chat_plugins`）中查询、启动、停止、刷新和调试 `screen` 大屏，以及读写 screen 项目源码（screen 是静态网页加载器：`web/index.html` + js + css）、快速同步与发布版本。
 
 | 项 | 内容 |
 | --- | --- |
 | 包名 | `screen_plugins` |
-| 版本 | `0.1.7` |
+| 版本 | `0.1.8` |
 | UUID | `7c140b51-e09c-44b8-b7dd-b28cbd9bd740` |
 | 类型 | `design_plugins`（`plugins_type: chat_plugins`） |
 | 适用 | `targets: ["common"]`，`use_ai: true` |
 | 产物 | `target/release/screen_plugins.dll` / `libscreen_plugins.so` / `libscreen_plugins.dylib` |
 | HTTP 端点 | `POST http://127.0.0.1:44944/screen_plugins` |
 | 对话入口 | `post_chat`（chatllm `chat_plugins` 阶段回调） |
-| FFI 工具 | `screen_list`、`screen_status`、`screen_start`、`screen_stop`、`screen_clis`、`screen_logs`、`screen_read_source`、`screen_edit`、`screen_publish`、`screen_first_load`、`screen_first_load_apply` |
+| FFI 工具 | `screen_list`、`screen_status`、`screen_start`、`screen_stop`、`screen_clis`、`screen_logs`、`screen_read_source`、`screen_edit`、`screen_sync`、`screen_publish`、`screen_first_load`、`screen_first_load_apply` |
 | MCP | `mcp.json`（包根，内联工具定义） |
 | 提示词 | `prompts.json`（对话检索关键词） |
 | 技能 | `skills/screen_plugins_control.md`、`skills/screen_plugins_clis.md` |
@@ -65,6 +65,11 @@ screen_plugins/
 | `screen_stop` | 停止目标大屏实例 |
 | `screen_clis` | 发送 `reload` / `devtools` / `size` / `eval` / `fullscreen` / `windowed` / `quit` |
 | `screen_logs` | 读取 `logs/screen.log` 末尾若干行 |
+| `screen_read_source` | 读取项目源文件（默认 `assets/css/base.css`，支持 index.html / js / css） |
+| `screen_edit` | 修改源码（预设 / replace_text / write_file），有构建脚本时自动构建同步 |
+| `screen_sync` | 构建并快速同步到部署目录，更新 `dytes.lock` 触发热刷新 |
+| `screen_publish` | 升版本 + 构建 + `dytes publish` + 同步部署 |
+| `screen_first_load` / `screen_first_load_apply` | 首次加载优化（压缩摘要 → AI → 应用 ops） |
 
 ## 对话入口
 
@@ -80,6 +85,13 @@ screen_plugins/
 - 调用方按 chatllm 规范调用 `/chatllm` `message`（`skip_plugins: true`）创建隐藏对话（`show_status=2`，不在对话列表显示），AI 返回代码结果；
 - 再调用 `screen_first_load_apply` 解析 JSON ops，应用到源码/部署文件并触发热刷新；
 - 每次改动写入 `<work_dir>/logs/optimize-<UTC>-<project>.log`，并在 `logs/screen.log` 追加 `[first_load]` 记录。
+
+## 0.1.8 优化要点
+
+- **通用源码定位**：`screen.json` 的 `project_dir` → 环境变量 `SCREEN_PROJECT_ROOTS`（`;` 分隔）→ 工作目录上级/当前目录 → 默认源码根；不再硬编码项目前缀（`yumen`）或特定文件名。
+- **index.html / js / css 读写**：`screen_read_source` 默认返回源码 + 部署文件；`screen_edit` 支持 `replace_text` / `write_file`，`file` 支持简称（`html`、`css`、`ts`、`js`）。
+- **快速同步 `screen_sync`**：优先调用项目 `scripts/build.ts --sync --work-dir <dir>` 或 `deno task sync`，旧项目退回按 `dytes.json` exports 复制并更新 `dytes.lock`；`screen_edit` 改完源码后会自动同步。
+- **快速发布**：`screen_publish` 只改 `dytes.json` / `deno.json` 版本号，调用 `deno task build`（旧项目 `deno task pack`），`dytes publish` 后自动同步部署；不再直接改写打包产物。
 
 ## 构建与测试
 

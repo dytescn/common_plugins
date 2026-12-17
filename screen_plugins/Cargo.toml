@@ -1,10 +1,10 @@
 [package]
 name = "screen_plugins"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 rust-version = "1.75"
 authors = ["dytescn"]
-description = "screen 数字大屏操作插件：在 AI 对话中启动/停止/重载/查看状态日志并发送 clis 调试命令"
+description = "screen 数字大屏操作插件：读写源码（index.html/js/css）、快速同步与发布 screen 静态网页项目，以及启动/停止/重载/状态/日志/clis 调试"
 license = "MIT"
 repository = "https://github.com/dytescn/common_plugins"
 publish = false

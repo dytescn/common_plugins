@@ -17,7 +17,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::utils::cjson::clip_text;
 use crate::utils::dialogue;
-use crate::utils::project::{apply_css_ops, resolve_project, ScreenProject};
+use crate::utils::project::{
+    apply_css_ops, project_has_build, project_sync, resolve_project, ScreenProject,
+};
 
 fn field_str<'a>(req: &'a Value, key: &str) -> Option<&'a str> {
     req.get(key)
@@ -473,6 +475,7 @@ fn build_first_load_prompt(project: &ScreenProject, summary: &str) -> String {
 - {{\"kind\":\"hide_header\"}} / {{\"kind\":\"show_header\"}}\n\
 - {{\"kind\":\"set_title\",\"value\":\"...\"}} / {{\"kind\":\"set_list_title\",\"value\":\"...\"}}\n\
 - {{\"kind\":\"replace_text\",\"old\":\"...\",\"new\":\"...\",\"file\":\"assets/css/base.css\"}}\n\
+- {{\"kind\":\"write_file\",\"file\":\"index.html\",\"content\":\"...\"}}（写整个文件，慎用）\n\
 [重要约束]\n\
 项目通常已有既定视觉风格（摘要中的 screen_plugins[...] 是已有定制，必须保留）。\n\
 不要覆盖已有背景色/主题色，不要使用 minimal_layout / remove_borders / hide_header 做破坏性布局精简，除非摘要明确显示对应样式存在明显缺陷。\n\
@@ -492,6 +495,7 @@ fn allowed_op_kind(kind: &str) -> Option<&'static str> {
         "set_title" => Some("set_title"),
         "set_list_title" => Some("set_list_title"),
         "replace_text" | "replace" => Some("replace_text"),
+        "write_file" | "set_content" | "save_file" => Some("write_file"),
         _ => None,
     }
 }
@@ -719,11 +723,31 @@ pub fn first_load_apply(req: &Value) -> Result<Value, (i32, String)> {
         .map(str::to_string)
         .unwrap_or(default_id);
     let (summary_text, ops) = parse_ai_result(content);
-    let (applied, errors, changed_files) = if ops.is_empty() {
+    let (applied, mut errors, mut changed_files) = if ops.is_empty() {
         (Vec::new(), Vec::new(), Vec::new())
     } else {
         apply_ops(&project, &ops, req)
     };
+    // 有统一构建脚本的项目：改动写入源码后重新构建并同步部署目录，保证页面刷新即可见。
+    let mut sync_info = Value::Null;
+    if !applied.is_empty() && project_has_build(&project) {
+        match project_sync(&project, false) {
+            Ok(info) => {
+                if let Some(list) = info.get("synced_files").and_then(Value::as_array) {
+                    for item in list.iter().filter_map(Value::as_str) {
+                        let text = item.to_string();
+                        if !changed_files.contains(&text) {
+                            changed_files.push(text);
+                        }
+                    }
+                }
+                sync_info = info;
+            }
+            Err(err) => {
+                errors.push(err);
+            }
+        }
+    }
     let status = if !errors.is_empty() && applied.is_empty() {
         "error"
     } else if applied.is_empty() {
@@ -754,6 +778,7 @@ pub fn first_load_apply(req: &Value) -> Result<Value, (i32, String)> {
         "applied": applied,
         "errors": errors,
         "changed_files": changed_files,
+        "sync": sync_info,
         "log": log_path,
         "live_reload": "screen 监听 <work-dir>/web 下代码文件变动，部署文件写入后会自动刷新页面",
     }))

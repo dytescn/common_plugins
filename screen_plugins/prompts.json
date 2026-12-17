@@ -79,6 +79,14 @@
       "category": "screen",
       "sort": 70,
       "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_sync",
+      "name": "快速同步 screen 大屏",
+      "content": "同步大屏|同步部署|快速同步|同步预览|预览效果|sync screen|screen sync",
+      "category": "screen",
+      "sort": 43,
+      "is_enabled": 1
     }
   ]
 }

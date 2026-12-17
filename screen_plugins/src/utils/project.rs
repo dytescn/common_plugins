@@ -115,33 +115,45 @@ fn find_in_root(root: &Path, project: &str, depth: usize) -> Option<PathBuf> {
     None
 }
 
-fn project_roots() -> Vec<PathBuf> {
-    if let Ok(value) = env::var("SCREEN_PROJECT_ROOTS") {
-        let roots: Vec<PathBuf> = value
-            .split(';')
-            .map(str::trim)
-            .filter(|part| !part.is_empty())
-            .map(PathBuf::from)
-            .collect();
-        if !roots.is_empty() {
-            return roots;
+fn project_roots(entry: &screen::ScreenEntry) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    // 1. screen.json 显式配置优先（project_dir / source_dir / project_path）
+    for key in ["project_dir", "source_dir", "project_path", "source"] {
+        if let Some(dir) = config_str(&entry.config, key) {
+            roots.push(PathBuf::from(dir));
         }
     }
-    vec![
-        PathBuf::from(r"D:\codes\github\funxdata"),
-        PathBuf::from(r"D:\codes\github\dytescn"),
-    ]
+    // 2. 环境变量 SCREEN_PROJECT_ROOTS（多个用 ; 分隔）
+    if let Ok(value) = env::var("SCREEN_PROJECT_ROOTS") {
+        for part in value.split(';').map(str::trim).filter(|part| !part.is_empty()) {
+            roots.push(PathBuf::from(part));
+        }
+    }
+    // 3. 工作目录上级与当前目录（源码与 screen 工作目录相邻的常见布局）
+    if let Some(parent) = entry.work_dir.parent() {
+        roots.push(parent.to_path_buf());
+    }
+    if let Ok(cwd) = env::current_dir() {
+        roots.push(cwd);
+    }
+    // 4. 默认源码根目录
+    roots.push(PathBuf::from(r"D:\codes\github\funxdata"));
+    roots.push(PathBuf::from(r"D:\codes\github\dytescn"));
+    let mut seen = Vec::new();
+    roots.retain(|root| {
+        let key = root.to_string_lossy().to_string();
+        if seen.contains(&key) || !root.is_dir() {
+            return false;
+        }
+        seen.push(key);
+        true
+    });
+    roots
 }
 
 pub fn find_project_source(entry: &screen::ScreenEntry, project: &str) -> Option<PathBuf> {
-    for root in project_roots() {
+    for root in project_roots(entry) {
         if let Some(found) = find_in_root(&root, project, 0) {
-            return Some(found);
-        }
-    }
-    // 兼容工作目录相邻的源码目录。
-    if let Some(parent) = entry.work_dir.parent() {
-        if let Some(found) = find_in_root(parent, project, 0) {
             return Some(found);
         }
     }
@@ -202,36 +214,85 @@ pub fn resolve_project(req: &Value) -> Result<ScreenProject, (i32, String)> {
 fn normalize_file(file: &str) -> String {
     let trimmed = file.trim().trim_start_matches("./").replace('\\', "/");
     match trimmed.to_ascii_lowercase().as_str() {
-        "css" | "base" | "base.css" => "assets/css/base.css".to_string(),
-        "ts" | "app" | "app.ts" => "src/app.ts".to_string(),
-        "html" | "index" | "index.html" => "index.html".to_string(),
+        "css" | "base" | "base.css" | "base css" => "assets/css/base.css".to_string(),
+        "ts" | "app" | "app.ts" | "js" | "app.js" => "src/app.ts".to_string(),
+        "videoplayer" | "videoplayer.ts" | "player" => "src/videoplayer.ts".to_string(),
+        "html" | "index" | "index.html" | "index.htm" => "index.html".to_string(),
         "manifest" | "dytes" | "dytes.json" => "dytes.json".to_string(),
         "deno" | "deno.json" => "deno.json".to_string(),
         _ => trimmed,
     }
 }
 
-fn deployed_rel_for(source_rel: &str) -> Option<String> {
+/// 安全的相对路径校验：禁止绝对路径与 `..` 越界。
+fn safe_rel(rel: &str) -> Option<String> {
+    let normalized = rel.trim().replace('\\', "/");
+    if normalized.is_empty()
+        || normalized.starts_with('/')
+        || normalized.contains(':')
+        || normalized
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return None;
+    }
+    Some(normalized)
+}
+
+/// 已打包资产名判定：`<anything>_<kind>_<version>.<ext>`。
+fn is_packed_asset(name: &str, kind: &str, ext: &str) -> bool {
+    name.ends_with(ext) && name.contains(&format!("_{kind}_"))
+}
+
+/// 源码文件对应的 screen 部署文件名（screen 只按扁平文件名挂载 js/css）。
+fn deployed_rel_for(project: &ScreenProject, source_rel: &str) -> Option<String> {
     let name = Path::new(source_rel)
         .file_name()
         .map(|value| value.to_string_lossy().to_string())
         .unwrap_or_default();
-    if source_rel == "assets/css/base.css"
-        || (name.starts_with("yumen") && name.ends_with(".css") && name.contains("_base_"))
-        || name.ends_with("_base_0_0_0.css")
-    {
+    let name_lower = name.to_ascii_lowercase();
+    if source_rel == "assets/css/base.css" || is_packed_asset(&name, "base", ".css") {
         return Some("base.css".to_string());
     }
-    if source_rel == "src/app.ts" || (name.contains("_app_") && name.ends_with(".js")) {
+    if source_rel == "src/app.ts" || is_packed_asset(&name, "app", ".js") {
         return Some("app.js".to_string());
     }
-    if name == "videoplayer.json" {
-        return Some("videoplayer.json".to_string());
-    }
-    if name.contains("_videoplayer_") && name.ends_with(".js") {
+    if is_packed_asset(&name, "videoplayer", ".js") {
         return Some(name);
     }
-    None
+    if name_lower == "videoplayer.json" {
+        return Some(name);
+    }
+    if name_lower == "index.html" {
+        return Some(name);
+    }
+    // 其它静态资源按导出映射（dytes.json exports）决定部署名。
+    let manifest = read_json(&project.source_dir.join("dytes.json"))?;
+    manifest
+        .get("exports")
+        .and_then(Value::as_object)
+        .and_then(|exports| {
+            exports.iter().find_map(|(key, value)| {
+                if key.trim_start_matches("./") == source_rel {
+                    Some(target_of(value))
+                } else {
+                    None
+                }
+            })
+        })
+}
+
+fn target_of(value: &Value) -> String {
+    value
+        .as_str()
+        .map(str::to_string)
+        .or_else(|| {
+            value
+                .get("file")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default()
 }
 
 fn packed_asset_files(source_dir: &Path, extension: &str, marker: &str) -> Vec<PathBuf> {
@@ -252,6 +313,201 @@ fn packed_asset_files(source_dir: &Path, extension: &str, marker: &str) -> Vec<P
         .collect();
     files.sort();
     files
+}
+
+/// 项目是否提供统一构建脚本（scripts/build.ts 或 deno.json 的 build/sync 任务）。
+pub(crate) fn project_has_build(project: &ScreenProject) -> bool {
+    let dir = &project.source_dir;
+    if dir.join("scripts/build.ts").is_file() {
+        return true;
+    }
+    read_json(&dir.join("deno.json"))
+        .and_then(|deno| {
+            deno.get("tasks")
+                .and_then(Value::as_object)
+                .map(|tasks| tasks.contains_key("sync") || tasks.contains_key("build"))
+        })
+        .unwrap_or(false)
+}
+
+fn run_deno(project: &ScreenProject, args: &[String]) -> Result<Value, String> {
+    let deno = find_deno();
+    let output = Command::new(&deno)
+        .args(args)
+        .current_dir(&project.source_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|err| format!("执行 deno {} 失败: {err}", args.join(" ")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    Ok(json!({
+        "command": format!("deno {}", args.join(" ")),
+        "exit_code": output.status.code(),
+        "success": output.status.success(),
+        "stdout": clip_text(stdout.trim(), 3000),
+        "stderr": clip_text(stderr.trim(), 1500),
+    }))
+}
+
+/// 旧项目（无统一构建脚本）的同步：按 dytes.json exports 复制到部署目录并更新 dytes.lock。
+fn legacy_sync(project: &ScreenProject) -> Result<Value, String> {
+    let manifest = read_json(&project.source_dir.join("dytes.json"))
+        .ok_or_else(|| format!("读取 {} 失败", project.source_dir.join("dytes.json").display()))?;
+    let version = manifest
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or("0.0.0")
+        .to_string();
+    let exports = manifest
+        .get("exports")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    fs::create_dir_all(&project.deploy_dir)
+        .map_err(|err| format!("创建部署目录失败 {}: {err}", project.deploy_dir.display()))?;
+    let mut synced: Vec<String> = Vec::new();
+    let mut loader: Vec<Value> = Vec::new();
+    for (key, value) in &exports {
+        let source_rel = key.trim_start_matches("./").to_string();
+        let target = target_of(value);
+        if target.is_empty() {
+            continue;
+        }
+        loader.push(json!([key, target]));
+        let source = project.source_dir.join(&source_rel);
+        if !source.is_file() {
+            continue;
+        }
+        let dest = project.deploy_dir.join(&target);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|err| format!("创建目录失败 {}: {err}", parent.display()))?;
+        }
+        fs::copy(&source, &dest)
+            .map_err(|err| format!("复制 {} 失败: {err}", dest.display()))?;
+        synced.push(dest.to_string_lossy().to_string());
+    }
+
+    // 更新 <work_dir>/dytes.lock 中当前项目的 loader/version（screen 据此生成 web/index.html）
+    let lock_path = project.entry.work_dir.join("dytes.lock");
+    let mut lock = read_json(&lock_path).unwrap_or_else(|| json!({"package": []}));
+    if !lock.get("package").map(Value::is_array).unwrap_or(false) {
+        lock["package"] = json!([]);
+    }
+    let uuid = manifest.get("uuid").cloned().unwrap_or(Value::Null);
+    let package = json!({
+        "name": project.project,
+        "uuid": uuid,
+        "version": version,
+        "declared": version,
+        "type": "web",
+        "loader": loader,
+    });
+    let mut replaced = false;
+    if let Some(items) = lock.get_mut("package").and_then(Value::as_array_mut) {
+        for item in items.iter_mut() {
+            if item.get("name").and_then(Value::as_str) == Some(project.project.as_str()) {
+                *item = package.clone();
+                replaced = true;
+                break;
+            }
+        }
+        if !replaced {
+            items.push(package);
+        }
+    }
+    write_if_changed(&lock_path, &format!("{}\n", serde_json::to_string_pretty(&lock).unwrap_or_default()))
+        .map_err(|err| format!("写入 {} 失败: {err}", lock_path.display()))?;
+
+    Ok(json!({
+        "mode": "legacy-copy",
+        "success": true,
+        "version": version,
+        "synced_files": synced,
+        "lock": lock_path.to_string_lossy(),
+    }))
+}
+
+/// 快速同步：优先调用项目统一构建脚本（`scripts/build.ts --sync` / `deno task sync`），
+/// 没有构建脚本时退回按 exports 直接复制部署文件。
+pub(crate) fn project_sync(project: &ScreenProject, skip_pack: bool) -> Result<Value, String> {
+    let work_dir = project.entry.work_dir.to_string_lossy().to_string();
+    let build_script = project.source_dir.join("scripts/build.ts");
+    let result: Value = if build_script.is_file() {
+        let mut args: Vec<String> = vec![
+            "run".to_string(),
+            "-A".to_string(),
+            "scripts/build.ts".to_string(),
+        ];
+        if skip_pack {
+            args.push("--skip-pack".to_string());
+        }
+        args.push("--sync".to_string());
+        args.push("--work-dir".to_string());
+        args.push(work_dir);
+        let mut info = run_deno(project, &args)?;
+        info["mode"] = json!("build-script");
+        info
+    } else {
+        let tasks = read_json(&project.source_dir.join("deno.json"))
+            .and_then(|deno| deno.get("tasks").cloned())
+            .and_then(|tasks| tasks.as_object().cloned())
+            .unwrap_or_default();
+        if tasks.contains_key("sync") {
+            let args = vec![
+                "task".to_string(),
+                "sync".to_string(),
+                "--work-dir".to_string(),
+                work_dir,
+            ];
+            let mut info = run_deno(project, &args)?;
+            info["mode"] = json!("deno-task-sync");
+            info
+        } else if tasks.contains_key("build") && !skip_pack {
+            let args = vec!["task".to_string(), "build".to_string()];
+            run_deno(project, &args)?;
+            let mut info = legacy_sync(project)?;
+            info["mode"] = json!("deno-task-build+legacy-copy");
+            info
+        } else {
+            legacy_sync(project)?
+        }
+    };
+    if result.get("success").and_then(Value::as_bool) == Some(false) {
+        let stderr = result
+            .get("stderr")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        return Err(format!(
+            "同步失败（{}）: {}",
+            result
+                .get("command")
+                .and_then(Value::as_str)
+                .unwrap_or("sync"),
+            clip_text(stderr.trim(), 400)
+        ));
+    }
+    Ok(result)
+}
+
+/// `screen_sync`：把源码打包并快速同步到 screen 部署目录（更新 dytes.lock 触发刷新）。
+pub fn screen_sync(req: &Value) -> Result<Value, (i32, String)> {
+    let project = resolve_project(req)?;
+    let skip_pack = field_bool(req, "skip_pack");
+    let sync = project_sync(&project, skip_pack).map_err(|err| (500100, err))?;
+    Ok(json!({
+        "screen": project.entry.name,
+        "work_dir": project.entry.work_dir.to_string_lossy(),
+        "project": project.project,
+        "source_dir": project.source_dir.to_string_lossy(),
+        "deploy_dir": project.deploy_dir.to_string_lossy(),
+        "build_script": project_has_build(&project),
+        "sync": sync,
+        "live_reload": "部署文件写入后 screen 的 web_watch 会自动刷新页面",
+    }))
 }
 
 /// 读取 screen 对应 web 项目的源文件（默认 `assets/css/base.css`）。
@@ -296,7 +552,7 @@ pub fn screen_read_source(req: &Value) -> Result<Value, (i32, String)> {
         .unwrap_or(12_000)
         .clamp(500, 60_000) as usize;
     let source_path = project.source_dir.join(&selected);
-    let deploy_rel = deployed_rel_for(&selected);
+    let deploy_rel = deployed_rel_for(&project, &selected);
     let deploy_path = deploy_rel.as_ref().map(|rel| project.deploy_dir.join(rel));
 
     let source_content = fs::read_to_string(&source_path).ok();
@@ -353,23 +609,26 @@ fn apply_css_block(
     changed_files: &mut Vec<String>,
 ) -> Result<(), (i32, String)> {
     let source_css = project.source_dir.join("assets/css/base.css");
-    let existing = fs::read_to_string(&source_css)
-        .map_err(|err| (500100, format!("读取 {} 失败: {err}", source_css.display())))?;
+    let existing = fs::read_to_string(&source_css).unwrap_or_default();
     let updated = upsert_block(&existing, key, css);
     if write_if_changed(&source_css, &updated).map_err(|err| (500100, err))? {
         changed_files.push(source_css.to_string_lossy().to_string());
     }
 
-    let mut targets: Vec<PathBuf> = packed_asset_files(&project.source_dir, ".css", "_base_");
-    targets.push(project.deploy_dir.join("base.css"));
-    for path in targets {
-        if !path.is_file() {
-            continue;
-        }
-        let old = fs::read_to_string(&path).unwrap_or_default();
-        let updated = upsert_block(&old, key, css);
-        if write_if_changed(&path, &updated).map_err(|err| (500100, err))? {
-            changed_files.push(path.to_string_lossy().to_string());
+    // 有统一构建脚本时只改源码，由 build/sync 重新打包并同步部署目录；
+    // 旧项目没有构建脚本时才退回到直接改写打包产物与部署文件。
+    if !project_has_build(project) {
+        let mut targets: Vec<PathBuf> = packed_asset_files(&project.source_dir, ".css", "_base_");
+        targets.push(project.deploy_dir.join("base.css"));
+        for path in targets {
+            if !path.is_file() {
+                continue;
+            }
+            let old = fs::read_to_string(&path).unwrap_or_default();
+            let updated = upsert_block(&old, key, css);
+            if write_if_changed(&path, &updated).map_err(|err| (500100, err))? {
+                changed_files.push(path.to_string_lossy().to_string());
+            }
         }
     }
     Ok(())
@@ -394,16 +653,16 @@ fn apply_title(
     new_value: &str,
 ) -> Result<Vec<String>, String> {
     let mut changed = Vec::new();
-    let mut targets = vec![
-        project.source_dir.join("src/app.ts"),
-        project.deploy_dir.join("app.js"),
-    ];
-    targets.extend(packed_asset_files(&project.source_dir, ".js", "_app_"));
-    targets.extend(packed_asset_files(
-        &project.source_dir,
-        ".js",
-        "_videoplayer_",
-    ));
+    let mut targets = vec![project.source_dir.join("src/app.ts")];
+    if !project_has_build(project) {
+        targets.push(project.deploy_dir.join("app.js"));
+        targets.extend(packed_asset_files(&project.source_dir, ".js", "_app_"));
+        targets.extend(packed_asset_files(
+            &project.source_dir,
+            ".js",
+            "_videoplayer_",
+        ));
+    }
     for path in targets {
         if replace_in_file(&path, old_value, new_value)? {
             changed.push(path.to_string_lossy().to_string());
@@ -420,33 +679,40 @@ fn apply_text_replace(
 ) -> Result<Vec<String>, String> {
     let mut changed = Vec::new();
     let mut targets: Vec<PathBuf> = Vec::new();
+    let has_build = project_has_build(project);
     if let Some(file) = file {
         let rel = normalize_file(file);
         let source_path = project.source_dir.join(&rel);
-        targets.push(source_path);
-        if let Some(deploy_rel) = deployed_rel_for(&rel) {
-            targets.push(project.deploy_dir.join(deploy_rel));
-        }
-        if rel == "assets/css/base.css" {
-            targets.extend(packed_asset_files(&project.source_dir, ".css", "_base_"));
-        } else if rel == "src/app.ts" {
-            targets.extend(packed_asset_files(&project.source_dir, ".js", "_app_"));
+        targets.push(source_path.clone());
+        if !has_build {
+            if let Some(deploy_rel) = deployed_rel_for(project, &rel) {
+                targets.push(project.deploy_dir.join(deploy_rel));
+            }
+            if rel == "assets/css/base.css" {
+                targets.extend(packed_asset_files(&project.source_dir, ".css", "_base_"));
+            } else if rel == "src/app.ts" {
+                targets.extend(packed_asset_files(&project.source_dir, ".js", "_app_"));
+            }
         }
     } else {
-        targets.extend([
-            project.source_dir.join("src/app.ts"),
-            project.deploy_dir.join("app.js"),
-        ]);
-        targets.extend(packed_asset_files(&project.source_dir, ".js", "_app_"));
-        targets.extend([
-            project.source_dir.join("assets/css/base.css"),
-            project.deploy_dir.join("base.css"),
-        ]);
-        targets.extend(packed_asset_files(&project.source_dir, ".css", "_base_"));
+        targets.push(project.source_dir.join("src/app.ts"));
+        targets.push(project.source_dir.join("assets/css/base.css"));
+        targets.push(project.source_dir.join("index.html"));
+        if !has_build {
+            targets.extend([
+                project.deploy_dir.join("app.js"),
+                project.deploy_dir.join("base.css"),
+            ]);
+            targets.extend(packed_asset_files(&project.source_dir, ".js", "_app_"));
+            targets.extend(packed_asset_files(&project.source_dir, ".css", "_base_"));
+        }
     }
     for path in targets {
         if replace_in_file(&path, old, new)? {
-            changed.push(path.to_string_lossy().to_string());
+            let name = path.to_string_lossy().to_string();
+            if !changed.contains(&name) {
+                changed.push(name);
+            }
         }
     }
     Ok(changed)
@@ -664,6 +930,49 @@ pub(crate) fn apply_css_ops(
                 changed_files.extend(changed);
                 applied.push("replace_text".to_string());
             }
+            "write_file" | "set_content" | "save_file" | "写文件" | "写入文件" => {
+                let file = op
+                    .get("file")
+                    .and_then(Value::as_str)
+                    .or_else(|| field_str(req, "file"))
+                    .ok_or_else(|| (400103, "write_file 需要 file".to_string()))?;
+                let content = op
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .or_else(|| op.get("value").and_then(Value::as_str))
+                    .or_else(|| field_str(req, "content"))
+                    .or_else(|| field_str(req, "value"))
+                    .ok_or_else(|| (400103, "write_file 需要 content".to_string()))?;
+                let rel = safe_rel(&normalize_file(file))
+                    .ok_or_else(|| (400103, format!("非法文件路径: {file}")))?;
+                let path = project.source_dir.join(&rel);
+                if write_if_changed(&path, content).map_err(|err| (500100, err))? {
+                    changed_files.push(path.to_string_lossy().to_string());
+                }
+                if !project_has_build(project) {
+                    if let Some(deploy_rel) = deployed_rel_for(project, &rel) {
+                        let deploy_path = project.deploy_dir.join(deploy_rel);
+                        if write_if_changed(&deploy_path, content).map_err(|err| (500100, err))? {
+                            changed_files.push(deploy_path.to_string_lossy().to_string());
+                        }
+                    } else if is_packed_asset(
+                        Path::new(&rel)
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_default()
+                            .as_str(),
+                        "base",
+                        ".css",
+                    ) {
+                        let deploy_path = project.deploy_dir.join("base.css");
+                        if write_if_changed(&deploy_path, content).map_err(|err| (500100, err))?
+                        {
+                            changed_files.push(deploy_path.to_string_lossy().to_string());
+                        }
+                    }
+                }
+                applied.push(format!("write_file:{rel}"));
+            }
             other => {
                 return Err((400103, format!("不支持的修改操作: {other}")));
             }
@@ -721,6 +1030,17 @@ pub fn screen_edit(req: &Value) -> Result<Value, (i32, String)> {
     }
     let mut changed_files = Vec::new();
     let applied = apply_css_ops(&project, &ops, req, &mut changed_files)?;
+    let has_build = project_has_build(&project);
+    let mut sync_info = Value::Null;
+    if has_build && !field_bool(req, "skip_sync") {
+        let skip_pack = field_bool(req, "skip_pack");
+        sync_info = project_sync(&project, skip_pack).map_err(|err| {
+            (
+                500100,
+                format!("源码已修改，但构建同步失败：{err}"),
+            )
+        })?;
+    }
     Ok(json!({
         "screen": project.entry.name,
         "project": project.project,
@@ -728,7 +1048,13 @@ pub fn screen_edit(req: &Value) -> Result<Value, (i32, String)> {
         "deploy_dir": project.deploy_dir.to_string_lossy(),
         "applied": applied,
         "changed_files": changed_files,
-        "live_reload": "screen 监听 <work-dir>/web 下代码文件变动，部署文件写入后会自动刷新页面",
+        "build_script": has_build,
+        "sync": sync_info,
+        "live_reload": if has_build {
+            "已通过项目构建脚本重新打包并同步部署目录，screen 监听 web 变动会自动刷新页面"
+        } else {
+            "screen 监听 <work-dir>/web 下代码文件变动，部署文件写入后会自动刷新页面"
+        },
     }))
 }
 
@@ -819,7 +1145,30 @@ fn replace_version_text(path: &Path, replacements: &[(&str, &str)]) -> Result<bo
     write_if_changed(path, &out)
 }
 
+/// 更新 JSON 文件中的 version 字段（保留其它内容）。
+fn update_manifest_version(path: &Path, new_version: &str) -> Result<bool, String> {
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let mut value = read_json(path).ok_or_else(|| format!("解析 {} 失败", path.display()))?;
+    let Some(object) = value.as_object_mut() else {
+        return Ok(false);
+    };
+    if object.get("version").and_then(Value::as_str) == Some(new_version) {
+        return Ok(false);
+    }
+    object.insert("version".to_string(), json!(new_version));
+    let text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&value).unwrap_or_default()
+    );
+    write_if_changed(path, &text)
+}
+
 /// `screen_publish`：升级版本、重新打包并执行 `dytes publish`。
+///
+/// 有统一构建脚本（`scripts/build.ts` / `deno task build`）的项目由脚本维护导出与哈希，
+/// 这里只改版本号后调用构建；旧项目退回逐个 `deno task pack` 并做版本文本替换。
 pub fn screen_publish(req: &Value) -> Result<Value, (i32, String)> {
     let project = resolve_project(req)?;
     let manifest_path = project.source_dir.join("dytes.json");
@@ -840,87 +1189,110 @@ pub fn screen_publish(req: &Value) -> Result<Value, (i32, String)> {
     let old_us = old_version.replace('.', "_");
     let new_us = new_version.replace('.', "_");
     let dry_run = field_bool(req, "dry_run");
+    let has_build = project_has_build(&project);
+    let mut changed_files: Vec<String> = Vec::new();
 
     if !dry_run {
-        let pairs: [(&str, &str); 2] = [
-            (
-                &format!("\"version\": \"{old_version}\""),
-                &format!("\"version\": \"{new_version}\""),
-            ),
-            (&format!("_{old_us}"), &format!("_{new_us}")),
-        ];
-        let mut changed_files = Vec::new();
-        for path in [
-            &manifest_path,
-            &deno_json_path,
-            &project.source_dir.join("assets/videoplayer.json"),
-            &project.source_dir.join("src/app.ts"),
-            &project.source_dir.join("dev_server.ts"),
-        ] {
-            match replace_version_text(path, &pairs) {
-                Ok(true) => changed_files.push(path.to_string_lossy().to_string()),
-                Ok(false) => {}
-                Err(err) => return Err((500100, err)),
+        for path in [&manifest_path, &deno_json_path] {
+            if update_manifest_version(path, &new_version).map_err(|err| (500100, err))? {
+                changed_files.push(path.to_string_lossy().to_string());
             }
         }
-        let replace_pairs = [
-            (
-                format!("videoplayer_{old_us}.js"),
-                format!("videoplayer_{new_us}.js"),
-            ),
-            (
-                format!("let version = \"{old_us}\";"),
-                format!("let version = \"{new_us}\";"),
-            ),
-        ];
-        let refs: Vec<(&str, &str)> = replace_pairs
-            .iter()
-            .map(|(old, new)| (old.as_str(), new.as_str()))
-            .collect();
-        for path in [
-            project.source_dir.join("assets/videoplayer.json"),
-            project.source_dir.join("src/app.ts"),
-            project.source_dir.join("dev_server.ts"),
-        ] {
-            if let Ok(true) = replace_version_text(&path, &refs) {
-                let name = path.to_string_lossy().to_string();
-                if !changed_files.contains(&name) {
-                    changed_files.push(name);
+        if !has_build {
+            // 旧项目：源码/配置里硬编码的版本串一起替换
+            let pairs: [(&str, &str); 1] = [(&format!("_{old_us}"), &format!("_{new_us}"))];
+            let replace_pairs = [
+                (
+                    format!("videoplayer_{old_us}.js"),
+                    format!("videoplayer_{new_us}.js"),
+                ),
+                (
+                    format!("let version = \"{old_us}\";"),
+                    format!("let version = \"{new_us}\";"),
+                ),
+            ];
+            let refs: Vec<(&str, &str)> = replace_pairs
+                .iter()
+                .map(|(old, new)| (old.as_str(), new.as_str()))
+                .collect();
+            for path in [
+                project.source_dir.join("assets/videoplayer.json"),
+                project.source_dir.join("src/app.ts"),
+                project.source_dir.join("dev_server.ts"),
+            ] {
+                let mut changed = false;
+                if let Ok(true) = replace_version_text(&path, &pairs) {
+                    changed = true;
+                }
+                if let Ok(true) = replace_version_text(&path, &refs) {
+                    changed = true;
+                }
+                if changed {
+                    let name = path.to_string_lossy().to_string();
+                    if !changed_files.contains(&name) {
+                        changed_files.push(name);
+                    }
                 }
             }
         }
-        let _ = changed_files;
     }
 
     let deno = find_deno();
     let mut pack_outputs = Vec::new();
     if !dry_run {
-        for entry in ["src/videoplayer.ts", "src/app.ts", "assets/css/base.css"] {
-            let output = Command::new(&deno)
-                .args(["task", "pack", entry])
-                .current_dir(&project.source_dir)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .output()
-                .map_err(|err| (500100, format!("执行 deno task pack {entry} 失败: {err}")))?;
-            let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        if has_build {
+            let args: Vec<String> = vec!["task".to_string(), "build".to_string()];
+            let info = run_deno(&project, &args).map_err(|err| (500100, err))?;
+            let success = info
+                .get("success")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             pack_outputs.push(json!({
-                "entry": entry,
-                "exit_code": output.status.code(),
-                "success": output.status.success(),
-                "stdout": clip_text(stdout.trim(), 2000),
-                "stderr": clip_text(stderr.trim(), 2000),
+                "entry": "deno task build",
+                "exit_code": info.get("exit_code").cloned().unwrap_or(Value::Null),
+                "success": success,
+                "stdout": info.get("stdout").cloned().unwrap_or(Value::Null),
+                "stderr": info.get("stderr").cloned().unwrap_or(Value::Null),
             }));
-            if !output.status.success() {
+            if !success {
+                let stderr = info
+                    .get("stderr")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 return Err((
                     500100,
-                    format!(
-                        "deno task pack {entry} 失败: {}",
-                        clip_text(stderr.trim(), 500)
-                    ),
+                    format!("deno task build 失败: {}", clip_text(stderr.trim(), 500)),
                 ));
+            }
+        } else {
+            for entry in ["src/videoplayer.ts", "src/app.ts", "assets/css/base.css"] {
+                let output = Command::new(&deno)
+                    .args(["task", "pack", entry])
+                    .current_dir(&project.source_dir)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .output()
+                    .map_err(|err| (500100, format!("执行 deno task pack {entry} 失败: {err}")))?;
+                let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+                let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+                pack_outputs.push(json!({
+                    "entry": entry,
+                    "exit_code": output.status.code(),
+                    "success": output.status.success(),
+                    "stdout": clip_text(stdout.trim(), 2000),
+                    "stderr": clip_text(stderr.trim(), 2000),
+                }));
+                if !output.status.success() {
+                    return Err((
+                        500100,
+                        format!(
+                            "deno task pack {entry} 失败: {}",
+                            clip_text(stderr.trim(), 500)
+                        ),
+                    ));
+                }
             }
         }
     }
@@ -947,30 +1319,36 @@ pub fn screen_publish(req: &Value) -> Result<Value, (i32, String)> {
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
 
-    // 发布成功后把新打包的样式/脚本同步到当前 screen 部署目录（保持旧文件名，触发热刷新）。
-    let mut synced = Vec::new();
+    // 发布成功后把新产物同步到当前 screen 部署目录并更新 dytes.lock（触发热刷新）。
+    let mut synced: Vec<String> = Vec::new();
+    let mut sync_info = Value::Null;
     if !dry_run && output.status.success() {
-        let sources = [
-            (
-                project
-                    .source_dir
-                    .join(format!("assets/{}_base_{new_us}.css", project.project)),
-                project.deploy_dir.join("base.css"),
-            ),
-            (
-                project
-                    .source_dir
-                    .join(format!("assets/{}_app_{new_us}.js", project.project)),
-                project.deploy_dir.join("app.js"),
-            ),
-        ];
-        for (source, deploy) in sources {
-            if source.is_file() && project.deploy_dir.is_dir() {
-                if let Ok(bytes) = fs::read(&source) {
-                    if fs::write(&deploy, bytes).is_ok() {
-                        synced.push(deploy.to_string_lossy().to_string());
+        match project_sync(&project, true) {
+            Ok(info) => {
+                if let Some(list) = info.get("synced_files").and_then(Value::as_array) {
+                    synced = list
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect();
+                }
+                if synced.is_empty() {
+                    for rel in [
+                        "base.css".to_string(),
+                        "app.js".to_string(),
+                        format!("videoplayer_{new_us}.js"),
+                    ] {
+                        let deploy = project.deploy_dir.join(&rel);
+                        if deploy.is_file() {
+                            synced.push(deploy.to_string_lossy().to_string());
+                        }
                     }
                 }
+                sync_info = info;
+            }
+            Err(err) => {
+                // 发布已成功，同步失败不回滚，只记录信息。
+                sync_info = json!({"success": false, "error": err});
             }
         }
     }
@@ -979,9 +1357,12 @@ pub fn screen_publish(req: &Value) -> Result<Value, (i32, String)> {
         "screen": project.entry.name,
         "project": project.project,
         "source_dir": project.source_dir.to_string_lossy(),
+        "deploy_dir": project.deploy_dir.to_string_lossy(),
         "dry_run": dry_run,
         "old_version": old_version,
         "new_version": new_version,
+        "changed_files": changed_files,
+        "build_script": has_build,
         "pack": pack_outputs,
         "publish": {
             "exit_code": output.status.code(),
@@ -989,6 +1370,7 @@ pub fn screen_publish(req: &Value) -> Result<Value, (i32, String)> {
             "stdout": clip_text(stdout.trim(), 6000),
             "stderr": clip_text(stderr.trim(), 2000),
         },
+        "sync": sync_info,
         "synced_deploy_files": synced,
     }))
 }

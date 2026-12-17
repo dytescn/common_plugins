@@ -398,7 +398,7 @@
       "name": "screen_read_source",
       "ffi_symbol": "screen_read_source",
       "title": "读取 screen 源码",
-      "description": "读取目标 screen 对应 web 项目的源文件（默认 assets/css/base.css），返回源码与部署文件内容。",
+      "description": "读取目标 screen 对应 web 项目的源文件（支持 index.html / js / css：默认 assets/css/base.css），返回源码与部署文件内容。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -428,7 +428,7 @@
           },
           "file": {
             "type": "string",
-            "description": "可选：源文件相对路径，默认 assets/css/base.css"
+            "description": "可选：源文件相对路径或简称（html / index.html、css / base.css、ts / app.ts、videoplayer.ts），默认 assets/css/base.css"
           },
           "max_chars": {
             "type": "integer",
@@ -465,7 +465,7 @@
       "name": "screen_edit",
       "ffi_symbol": "screen_edit",
       "title": "修改 screen 源码",
-      "description": "按预设或文本替换修改 screen 对应 web 项目的源码并同步部署文件；screen 监听 web 变动会自动刷新页面。",
+      "description": "修改 screen 对应 web 项目的源码（index.html / js / css 均可）：按预设、文本替换或 write_file 写文件，有统一构建脚本的项目会自动重新打包并同步部署目录，screen 监听 web 变动自动刷新。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -498,7 +498,7 @@
             "items": {
               "type": "object"
             },
-            "description": "修改操作数组，kind 支持 remove_borders / minimal_layout / narrow_list / hide_header / show_header / background_color / set_title / set_list_title / replace_text"
+            "description": "修改操作数组，kind 支持 remove_borders / minimal_layout / narrow_list / hide_header / show_header / background_color / set_title / set_list_title / replace_text / write_file"
           },
           "preset": {
             "type": "string",
@@ -527,6 +527,18 @@
           "new": {
             "type": "string",
             "description": "replace_text 的新文本"
+          },
+          "content": {
+            "type": "string",
+            "description": "write_file 的完整文件内容"
+          },
+          "skip_sync": {
+            "type": "boolean",
+            "description": "只改源码，不触发构建同步"
+          },
+          "skip_pack": {
+            "type": "boolean",
+            "description": "同步时跳过打包（只复制已有产物）"
           }
         }
       },
@@ -559,7 +571,7 @@
       "name": "screen_publish",
       "ffi_symbol": "screen_publish",
       "title": "发布 screen 项目版本",
-      "description": "升级 screen 对应 web 项目版本、重新打包并执行 dytes publish 发布，发布成功后同步部署文件触发热刷新。",
+      "description": "升级 screen 对应 web 项目版本并发布：有统一构建脚本时调用 deno task build，旧项目退回 deno task pack；随后执行 dytes publish 并同步部署目录触发热刷新。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -633,6 +645,69 @@
         "endpoint": "/screen_plugins",
         "ffiSymbol": "screen_publish",
         "symbol": "post_screen_publish"
+      }
+    },
+    {
+      "name": "screen_sync",
+      "ffi_symbol": "screen_sync",
+      "title": "快速同步 screen 项目",
+      "description": "把 screen 对应 web 项目的源码构建并快速同步到部署目录（调用项目 scripts/build.ts --sync 或 deno task sync，旧项目按 dytes.json exports 复制），同时更新 dytes.lock 触发页面刷新；不发布版本。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称，例如 yumen98 / yumen_screen98 / yumen98.screen"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          },
+          "skip_pack": {
+            "type": "boolean",
+            "description": "跳过重新打包，只把已有产物同步到部署目录"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_sync",
+        "symbol": "post_screen_sync"
       }
     },
     {

@@ -21,6 +21,10 @@ fn call(name: &str, raw: Option<&str>) -> (i32, Value) {
         "post_screen_stop" => screen_plugins::post_screen_stop(input_ptr, output_ptr),
         "post_screen_clis" => screen_plugins::post_screen_clis(input_ptr, output_ptr),
         "post_screen_logs" => screen_plugins::post_screen_logs(input_ptr, output_ptr),
+        "post_screen_read_source" => {
+            screen_plugins::post_screen_read_source(input_ptr, output_ptr)
+        }
+        "post_screen_sync" => screen_plugins::post_screen_sync(input_ptr, output_ptr),
         "post_chat" => screen_plugins::post_chat(input_ptr, output_ptr),
         other => panic!("unknown function: {other}"),
     };

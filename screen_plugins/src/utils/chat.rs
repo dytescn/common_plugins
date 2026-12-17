@@ -471,6 +471,22 @@ fn detect_text_action(prompt: &str) -> ChatAction {
     if contains_any(
         &lower,
         &[
+            "同步大屏",
+            "同步部署",
+            "同步预览",
+            "快速同步",
+            "预览效果",
+            "sync screen",
+            "screen sync",
+        ],
+    ) {
+        result.action = "sync".to_string();
+        return result;
+    }
+
+    if contains_any(
+        &lower,
+        &[
             "读取源码",
             "读取源文件",
             "读取一次",
@@ -663,6 +679,9 @@ fn resolve_explicit(raw: &str, req: &Value) -> ChatAction {
             action.action = "publish".to_string();
             action.bump = field_str(req, "bump").map(str::to_string);
             action.version = field_str(req, "version").map(str::to_string);
+        }
+        "sync" | "screen_sync" | "同步" | "同步大屏" | "同步预览" => {
+            action.action = "sync".to_string();
         }
         _ => action.action = "help".to_string(),
     }
@@ -879,6 +898,36 @@ fn json_list(data: &Value, key: &str) -> String {
                 .join("、")
         })
         .unwrap_or_default()
+}
+
+fn format_sync(data: &Value) -> String {
+    let screen = data["screen"].as_str().unwrap_or("-");
+    let project = data["project"].as_str().unwrap_or("-");
+    let deploy_dir = data["deploy_dir"].as_str().unwrap_or("-");
+    let sync = &data["sync"];
+    let mode = sync["mode"].as_str().unwrap_or("-");
+    let success = sync["success"].as_bool().unwrap_or(true);
+    let command = sync["command"].as_str().unwrap_or("");
+    let stdout = sync["stdout"].as_str().unwrap_or("").trim();
+    let stderr = sync["stderr"].as_str().unwrap_or("").trim();
+    let mut lines = vec![
+        format!(
+            "{} screen 大屏 {screen}（项目 {project}）的快速同步。",
+            if success { "已完成" } else { "失败：" }
+        ),
+        format!("- 同步方式: {mode}"),
+        format!("- 部署目录: {deploy_dir}"),
+    ];
+    if !command.is_empty() {
+        lines.push(format!("- 命令: {command}"));
+    }
+    if !stdout.is_empty() {
+        lines.push(format!("- 输出:\n{}", clip_text(stdout, 1200)));
+    }
+    if !stderr.is_empty() {
+        lines.push(format!("- 错误输出:\n{}", clip_text(stderr, 600)));
+    }
+    lines.join("\n")
 }
 
 fn format_read_source(data: &Value) -> String {
@@ -1171,6 +1220,7 @@ pub fn handle_chat(req: &Value) -> Value {
             }
             project::screen_publish(&child)
         }
+        "sync" => project::screen_sync(&child),
         other => Err((400103, format!("不支持的操作: {other}"))),
     };
 
@@ -1185,6 +1235,7 @@ pub fn handle_chat(req: &Value) -> Value {
                 "read_source" => format_read_source(&data),
                 "edit" => format_edit(&data),
                 "publish" => format_publish(&data),
+                "sync" => format_sync(&data),
                 _ => String::new(),
             };
             json!({
