@@ -1,0 +1,69 @@
+{
+  "name": "screen_plugins",
+  "uuid": "7c140b51-e09c-44b8-b7dd-b28cbd9bd740",
+  "version": "0.1.7",
+  "description": "screen 数字大屏操作插件：在 AI 对话中读取/修改 screen 项目源码并触发热刷新、用 dytes publish 升级版本发布，以及启动/停止/重载/状态/日志/clis 调试。",
+  "keywords": [
+    "screen",
+    "digitalscreen",
+    "digital screen",
+    "大屏",
+    "数字大屏",
+    "启动大屏",
+    "停止大屏",
+    "刷新大屏",
+    "大屏日志",
+    "screen clis",
+    "plugin",
+    "修改大屏代码",
+    "修改大屏样式",
+    "dytes publish",
+    "发布大屏",
+    "读取源码"
+  ],
+  "author": "funxdata",
+  "type": "design_plugins",
+  "plugins_type": "chat_plugins",
+  "target": "common",
+  "targets": [
+    "common"
+  ],
+  "use_ai": true,
+  "mcp": "mcp.json",
+  "license": "MIT",
+  "dependencies-sys": {},
+  "exports": {
+    "./target/release/screen_plugins.dll": "screen_plugins.dll",
+    "./mcp.json": "mcp.json",
+    "./prompts.json": "prompts.json",
+    "./taskflow.json": "taskflow.json",
+    "./skills/screen_plugins_control.md": "screen_plugins_control.md",
+    "./skills/screen_plugins_clis.md": "screen_plugins_clis.md"
+  },
+  "platform-exports": {
+    "windows": {
+      "./target/release/screen_plugins.dll": "screen_plugins.dll",
+      "./mcp.json": "mcp.json",
+      "./prompts.json": "prompts.json",
+      "./taskflow.json": "taskflow.json",
+      "./skills/screen_plugins_control.md": "screen_plugins_control.md",
+      "./skills/screen_plugins_clis.md": "screen_plugins_clis.md"
+    },
+    "linux": {
+      "./target/release/libscreen_plugins.so": "screen_plugins.so",
+      "./mcp.json": "mcp.json",
+      "./prompts.json": "prompts.json",
+      "./taskflow.json": "taskflow.json",
+      "./skills/screen_plugins_control.md": "screen_plugins_control.md",
+      "./skills/screen_plugins_clis.md": "screen_plugins_clis.md"
+    },
+    "macos": {
+      "./target/release/libscreen_plugins.dylib": "screen_plugins.dylib",
+      "./mcp.json": "mcp.json",
+      "./prompts.json": "prompts.json",
+      "./taskflow.json": "taskflow.json",
+      "./skills/screen_plugins_control.md": "screen_plugins_control.md",
+      "./skills/screen_plugins_clis.md": "screen_plugins_clis.md"
+    }
+  }
+}

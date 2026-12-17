@@ -1,0 +1,84 @@
+{
+  "prompts": [
+    {
+      "id": "screen_plugins_start",
+      "name": "启动/打开数字大屏",
+      "content": "启动大屏|打开大屏|运行大屏|启动 screen|打开 screen|数字大屏|screen 启动|开始大屏",
+      "category": "screen",
+      "sort": 10,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_stop",
+      "name": "停止/关闭数字大屏",
+      "content": "停止大屏|关闭大屏|退出大屏|结束大屏|停止 screen|关闭 screen",
+      "category": "screen",
+      "sort": 20,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_read_source",
+      "name": "读取 screen 源码",
+      "content": "读取源码|读取源文件|查看源码|查看源文件|读源码|看源码|screen 源码|开始编辑|编辑文件",
+      "category": "screen",
+      "sort": 25,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_reload",
+      "name": "刷新/重载数字大屏",
+      "content": "刷新大屏|重载大屏|重新加载大屏|刷新 screen|reload screen|刷新页面",
+      "category": "screen",
+      "sort": 30,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_edit",
+      "name": "修改 screen 大屏代码",
+      "content": "开始编辑|编辑文件|背景|主题色|暖色调|这种颜色|去掉边框|只保留视频|精简布局|列表变窄|修改标题|替换文本",
+      "category": "screen",
+      "sort": 35,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_status",
+      "name": "查看大屏列表与状态",
+      "content": "大屏列表|有哪些大屏|查看大屏|大屏状态|screen 列表|screen 状态|数字大屏列表",
+      "category": "screen",
+      "sort": 40,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_publish",
+      "name": "发布 screen 大屏版本",
+      "content": "发布大屏|发布新版本|发布版本|升级版本并发布|升级次版本|dytes publish|发布 screen|发版|更新发布|预览发布",
+      "category": "screen",
+      "sort": 45,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_clis",
+      "name": "调试大屏窗口与脚本",
+      "content": "大屏全屏|退出全屏|调整大屏大小|调整窗口|窗口模式|开发者工具|eval|执行脚本|screen clis",
+      "category": "screen",
+      "sort": 50,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_logs",
+      "name": "查看大屏日志",
+      "content": "大屏日志|screen 日志|查看日志|运行日志|屏幕日志",
+      "category": "screen",
+      "sort": 60,
+      "is_enabled": 1
+    },
+    {
+      "id": "screen_plugins_chat",
+      "name": "操作 screen 数字大屏",
+      "content": "screen|数字大屏|大屏|屏幕|显示大屏|yumen|开始编辑|编辑文件",
+      "category": "screen",
+      "sort": 70,
+      "is_enabled": 1
+    }
+  ]
+}

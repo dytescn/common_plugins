@@ -1,0 +1,86 @@
+name: Release screen_plugins
+
+on:
+  push:
+    tags:
+      - "screen_plugins-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # 串行发布：三个平台都会更新同一份 packages.json，并发会互相覆盖。
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            built: screen_plugins.dll
+            lib: screen_plugins.dll
+          - os: ubuntu-latest
+            platform: linux
+            built: libscreen_plugins.so
+            lib: screen_plugins.so
+          - os: macos-latest
+            platform: macos
+            built: libscreen_plugins.dylib
+            lib: screen_plugins.dylib
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./screen_plugins/dytes.json').version")
+          cargo_version=$(sed -n '/^\[package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' screen_plugins/Cargo.toml | head -1)
+          if [ "${cargo_version}" != "${version}" ]; then
+            echo "screen_plugins/Cargo.toml 版本 ${cargo_version} 与 dytes.json 版本 ${version} 不一致" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag_version="${GITHUB_REF_NAME##*-v}"
+            if [ "${tag_version}" != "${version}" ]; then
+              echo "tag ${GITHUB_REF_NAME} 与 dytes.json 版本 ${version} 不一致" >&2
+              exit 1
+            fi
+          fi
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build and test
+        working-directory: screen_plugins
+        shell: bash
+        run: |
+          cargo test
+          cargo build --release
+          if [ "${{ matrix.built }}" != "${{ matrix.lib }}" ]; then
+            cp "target/release/${{ matrix.built }}" "target/release/${{ matrix.lib }}"
+          fi
+          test -f "target/release/${{ matrix.lib }}"
+
+      - name: Check package
+        uses: dytescn/dytes@v0.3.11
+        with:
+          command: check
+          dir: screen_plugins
+
+      - name: Preview publish plan
+        uses: dytescn/dytes@v0.3.11
+        with:
+          command: publish
+          args: --dry-run
+          dir: screen_plugins
+
+      - name: Publish
+        uses: dytescn/dytes@v0.3.11
+        with:
+          command: publish
+          dir: screen_plugins

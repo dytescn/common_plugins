@@ -1,0 +1,752 @@
+{
+  "tools": [
+    {
+      "name": "screen_list",
+      "ffi_symbol": "screen_list",
+      "title": "列出 screen 大屏",
+      "description": "列出应用目录 screen/ 下所有 .screen 工作目录及其运行状态、端口与项目。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录（默认当前工作目录或 SCREEN_APP_DIR）"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_list",
+        "symbol": "post_screen_list"
+      }
+    },
+    {
+      "name": "screen_status",
+      "ffi_symbol": "screen_status",
+      "title": "查询 screen 大屏状态",
+      "description": "查询目标 screen 工作目录的配置、运行 PID、端口、可执行文件与最近日志。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称，例如 yumen98 / yumen_screen98 / yumen98.screen"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid（screen.json 的 file_uuid）"
+          },
+          "project": {
+            "type": "string",
+            "description": "screen.json 的 project 名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "screen.json 的端口"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          },
+          "lines": {
+            "type": "integer",
+            "description": "日志末尾行数，默认 20"
+          },
+          "max_bytes": {
+            "type": "integer",
+            "description": "日志读取最大字节数，默认 8192"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_status",
+        "symbol": "post_screen_status"
+      }
+    },
+    {
+      "name": "screen_start",
+      "ffi_symbol": "screen_start",
+      "title": "启动 screen 大屏",
+      "description": "启动目标 screen 工作目录（先停止已有实例）；mode=start 为大屏形态，mode=debug 为调试窗口并打开 DevTools。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称，例如 yumen98 / yumen_screen98 / yumen98.screen"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "start",
+              "debug"
+            ],
+            "description": "启动形态，默认 start"
+          },
+          "size": {
+            "type": "string",
+            "description": "可选窗口尺寸，例如 1280x800"
+          },
+          "watch": {
+            "type": "boolean",
+            "description": "是否开启 WebView 事件监听"
+          },
+          "wait_ms": {
+            "type": "integer",
+            "description": "等待端口就绪的毫秒数，默认 1500"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_start",
+        "symbol": "post_screen_start"
+      }
+    },
+    {
+      "name": "screen_stop",
+      "ffi_symbol": "screen_stop",
+      "title": "停止 screen 大屏",
+      "description": "结束目标 screen 工作目录中由 run.pid 记录的运行实例并返回执行结果。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_stop",
+        "symbol": "post_screen_stop"
+      }
+    },
+    {
+      "name": "screen_clis",
+      "ffi_symbol": "screen_clis",
+      "title": "发送 screen 调试命令",
+      "description": "向运行中的 screen 实例发送 clis 命令：reload / devtools / size / eval / fullscreen / windowed / quit。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "command": {
+            "type": "string",
+            "enum": [
+              "reload",
+              "devtools",
+              "size",
+              "eval",
+              "fullscreen",
+              "windowed",
+              "quit"
+            ],
+            "description": "clis 子命令"
+          },
+          "size": {
+            "type": "string",
+            "description": "size / windowed 的窗口尺寸，例如 1280x800"
+          },
+          "script": {
+            "type": "string",
+            "description": "eval 命令要执行的 JavaScript"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_clis",
+        "symbol": "post_screen_clis"
+      }
+    },
+    {
+      "name": "screen_logs",
+      "ffi_symbol": "screen_logs",
+      "title": "读取 screen 大屏日志",
+      "description": "读取目标 screen 工作目录 logs/screen.log 的末尾日志。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "lines": {
+            "type": "integer",
+            "description": "读取末尾行数，默认 40"
+          },
+          "max_bytes": {
+            "type": "integer",
+            "description": "最大读取字节数，默认 8192"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_logs",
+        "symbol": "post_screen_logs"
+      }
+    },
+    {
+      "name": "screen_read_source",
+      "ffi_symbol": "screen_read_source",
+      "title": "读取 screen 源码",
+      "description": "读取目标 screen 对应 web 项目的源文件（默认 assets/css/base.css），返回源码与部署文件内容。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称，例如 yumen98 / yumen_screen98 / yumen98.screen"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          },
+          "file": {
+            "type": "string",
+            "description": "可选：源文件相对路径，默认 assets/css/base.css"
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "内容截断字符数，默认 12000"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_read_source",
+        "symbol": "post_screen_read_source"
+      }
+    },
+    {
+      "name": "screen_edit",
+      "ffi_symbol": "screen_edit",
+      "title": "修改 screen 源码",
+      "description": "按预设或文本替换修改 screen 对应 web 项目的源码并同步部署文件；screen 监听 web 变动会自动刷新页面。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称，例如 yumen98 / yumen_screen98 / yumen98.screen"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "修改操作数组，kind 支持 remove_borders / minimal_layout / narrow_list / hide_header / show_header / background_color / set_title / set_list_title / replace_text"
+          },
+          "preset": {
+            "type": "string",
+            "description": "单个预设操作（同 ops.kind）"
+          },
+          "color": {
+            "type": "string",
+            "description": "background_color 的颜色"
+          },
+          "width": {
+            "type": "integer",
+            "description": "narrow_list 的列表宽度（px）"
+          },
+          "value": {
+            "type": "string",
+            "description": "set_title / set_list_title 的文本"
+          },
+          "file": {
+            "type": "string",
+            "description": "replace_text 的文件"
+          },
+          "old": {
+            "type": "string",
+            "description": "replace_text 的旧文本"
+          },
+          "new": {
+            "type": "string",
+            "description": "replace_text 的新文本"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_edit",
+        "symbol": "post_screen_edit"
+      }
+    },
+    {
+      "name": "screen_publish",
+      "ffi_symbol": "screen_publish",
+      "title": "发布 screen 项目版本",
+      "description": "升级 screen 对应 web 项目版本、重新打包并执行 dytes publish 发布，发布成功后同步部署文件触发热刷新。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "work_dir": {
+            "type": "string",
+            "description": "工作目录路径或 .screen 目录名"
+          },
+          "name": {
+            "type": "string",
+            "description": "大屏名称，例如 yumen98 / yumen_screen98 / yumen98.screen"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "设计文件 uuid"
+          },
+          "project": {
+            "type": "string",
+            "description": "项目名"
+          },
+          "port": {
+            "type": "integer",
+            "description": "端口"
+          },
+          "app_dir": {
+            "type": "string",
+            "description": "可选：应用根目录"
+          },
+          "bump": {
+            "type": "string",
+            "enum": [
+              "patch",
+              "minor",
+              "major"
+            ],
+            "description": "版本升级方式，默认 patch"
+          },
+          "version": {
+            "type": "string",
+            "description": "可选：指定目标版本号（如 0.2.2）"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "是否只预览不发布"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "是否传 --force"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_publish",
+        "symbol": "post_screen_publish"
+      }
+    },
+    {
+      "name": "screen_first_load",
+      "title": "首次加载生成代码摘要",
+      "description": "按 screen 项目生成隐藏对话 id、压缩后的代码结构摘要与优化提示词（供 chatllm 隐藏对话使用）。",
+      "ffi_symbol": "screen_first_load",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "screen.json 的 project，如 yumen98_screen_web"
+          },
+          "name": {
+            "type": "string"
+          },
+          "work_dir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_first_load",
+        "symbol": "post_screen_first_load"
+      }
+    },
+    {
+      "name": "screen_first_load_apply",
+      "title": "应用首次加载优化结果",
+      "description": "解析隐藏对话 AI 返回的 JSON ops，应用到源码/部署目录并生成改动日志。",
+      "ffi_symbol": "screen_first_load_apply",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "dialogue_id": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "description": "AI 返回内容（含 JSON ops 代码块）"
+          }
+        },
+        "required": [
+          "project",
+          "content"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "data": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "msg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "transport": {
+        "endpoint": "/screen_plugins",
+        "ffiSymbol": "screen_first_load_apply",
+        "symbol": "post_screen_first_load_apply"
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+[
+  {
+    "plugin_uuid": "7c140b51-e09c-44b8-b7dd-b28cbd9bd740",
+    "plugin_name": "screen_plugins",
+    "desc": "在 AI 对话中操作 screen 数字大屏：列表/状态/启动/停止/重载/日志/clis 调试命令，以及读取源码/修改代码/发布版本",
+    "ffi_symbol": "post_chat"
+  }
+]
