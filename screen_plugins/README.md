@@ -5,7 +5,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 包名 | `screen_plugins` |
-| 版本 | `0.1.8` |
+| 版本 | `0.1.9` |
 | UUID | `7c140b51-e09c-44b8-b7dd-b28cbd9bd740` |
 | 类型 | `design_plugins`（`plugins_type: chat_plugins`） |
 | 适用 | `targets: ["common"]`，`use_ai: true` |
@@ -67,7 +67,7 @@ screen_plugins/
 | `screen_logs` | 读取 `logs/screen.log` 末尾若干行 |
 | `screen_read_source` | 读取项目源文件（默认 `assets/css/base.css`，支持 index.html / js / css） |
 | `screen_edit` | 修改源码（预设 / replace_text / write_file），有构建脚本时自动构建同步 |
-| `screen_sync` | 构建并快速同步到部署目录，更新 `dytes.lock` 触发热刷新 |
+| `screen_sync` | 构建并快速同步到部署目录，更新工作目录 `dytes.json`（`dependencies-web`）与 `dytes.lock` 触发热刷新 |
 | `screen_publish` | 升版本 + 构建 + `dytes publish` + 同步部署 |
 | `screen_first_load` / `screen_first_load_apply` | 首次加载优化（压缩摘要 → AI → 应用 ops） |
 
@@ -91,6 +91,12 @@ screen_plugins/
 - **通用源码定位**：`screen.json` 的 `project_dir` → 环境变量 `SCREEN_PROJECT_ROOTS`（`;` 分隔）→ 工作目录上级/当前目录 → 默认源码根；不再硬编码项目前缀（`yumen`）或特定文件名。
 - **index.html / js / css 读写**：`screen_read_source` 默认返回源码 + 部署文件；`screen_edit` 支持 `replace_text` / `write_file`，`file` 支持简称（`html`、`css`、`ts`、`js`）。
 - **快速同步 `screen_sync`**：优先调用项目 `scripts/build.ts --sync --work-dir <dir>` 或 `deno task sync`，旧项目退回按 `dytes.json` exports 复制并更新 `dytes.lock`；`screen_edit` 改完源码后会自动同步。
+
+## 0.1.9 修正（按 screen 1.0.14 实测逻辑）
+
+- screen 运行时读取 `<work-dir>/dytes.json` 的 `dependencies-web` 定位项目并扫描 `<work-dir>/web/<project>/` 下的 `.js`/`.css` 生成 `web/index.html`，**不读取 `dytes.lock`**；
+- `screen_sync` / legacy 同步在写部署文件的同时更新 `<work-dir>/dytes.json` 的 `dependencies-web[project] = 版本`（缺失时创建最小 app 清单），并保留 `dytes.lock` 更新以兼容 dytes 安装器；
+- `screen.json` 由 screen 自身使用的字段为 `version` / `port` / `project` / `url`（扩展字段会被忽略），源码定位仍优先 `screen.json` 的 `project_dir`（screen_plugins 扩展字段）、`SCREEN_PROJECT_ROOTS` 与参数 `project_dir`。
 - **快速发布**：`screen_publish` 只改 `dytes.json` / `deno.json` 版本号，调用 `deno task build`（旧项目 `deno task pack`），`dytes publish` 后自动同步部署；不再直接改写打包产物。
 
 ## 构建与测试

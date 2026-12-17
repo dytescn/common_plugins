@@ -351,6 +351,53 @@ fn run_deno(project: &ScreenProject, args: &[String]) -> Result<Value, String> {
     }))
 }
 
+/// 更新 screen 工作目录 `<work_dir>/dytes.json` 的 `dependencies-web[project]`。
+///
+/// screen 运行时读取工作目录 `dytes.json` 的 `dependencies-web` 定位项目，并扫描
+/// `web/<project>/` 下的 `.js`/`.css` 资产生成 `web/index.html`（不读 dytes.lock）。
+fn sync_work_manifest(project: &ScreenProject, version: &str) -> Result<PathBuf, String> {
+    let path = project.entry.work_dir.join("dytes.json");
+    let mut manifest = read_json(&path).unwrap_or_else(|| {
+        json!({
+            "name": project.entry.name.trim_end_matches(".screen"),
+            "type": "app",
+            "version": "0.1.0",
+            "description": format!("{}（screen 工作目录）", project.entry.name),
+        })
+    });
+    let Some(object) = manifest.as_object_mut() else {
+        return Err(format!("{} 不是 JSON 对象", path.display()));
+    };
+    let deps = object
+        .entry("dependencies-web".to_string())
+        .or_insert_with(|| json!({}));
+    if !deps.is_object() {
+        *deps = json!({});
+    }
+    if deps.get(&project.project).and_then(Value::as_str) == Some(version) {
+        return Ok(path);
+    }
+    deps[project.project.as_str()] = json!(version);
+    let text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&manifest).unwrap_or_default()
+    );
+    write_if_changed(&path, &text)?;
+    Ok(path)
+}
+
+/// 读取源码项目 dytes.json 的版本号。
+fn source_version(project: &ScreenProject) -> String {
+    read_json(&project.source_dir.join("dytes.json"))
+        .and_then(|manifest| {
+            manifest
+                .get("version")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "0.0.0".to_string())
+}
+
 /// 旧项目（无统一构建脚本）的同步：按 dytes.json exports 复制到部署目录并更新 dytes.lock。
 fn legacy_sync(project: &ScreenProject) -> Result<Value, String> {
     let manifest = read_json(&project.source_dir.join("dytes.json"))
@@ -390,7 +437,7 @@ fn legacy_sync(project: &ScreenProject) -> Result<Value, String> {
         synced.push(dest.to_string_lossy().to_string());
     }
 
-    // 更新 <work_dir>/dytes.lock 中当前项目的 loader/version（screen 据此生成 web/index.html）
+    // 更新 <work_dir>/dytes.lock 中当前项目的 loader/version（dytes 安装器/兼容保留）
     let lock_path = project.entry.work_dir.join("dytes.lock");
     let mut lock = read_json(&lock_path).unwrap_or_else(|| json!({"package": []}));
     if !lock.get("package").map(Value::is_array).unwrap_or(false) {
@@ -420,6 +467,7 @@ fn legacy_sync(project: &ScreenProject) -> Result<Value, String> {
     }
     write_if_changed(&lock_path, &format!("{}\n", serde_json::to_string_pretty(&lock).unwrap_or_default()))
         .map_err(|err| format!("写入 {} 失败: {err}", lock_path.display()))?;
+    let manifest_path = sync_work_manifest(project, &version)?;
 
     Ok(json!({
         "mode": "legacy-copy",
@@ -427,6 +475,7 @@ fn legacy_sync(project: &ScreenProject) -> Result<Value, String> {
         "version": version,
         "synced_files": synced,
         "lock": lock_path.to_string_lossy(),
+        "work_manifest": manifest_path.to_string_lossy(),
     }))
 }
 
@@ -490,10 +539,19 @@ pub(crate) fn project_sync(project: &ScreenProject, skip_pack: bool) -> Result<V
             clip_text(stderr.trim(), 400)
         ));
     }
+    // 兜底：旧项目/自定义任务可能不更新工作目录 dytes.json，这里确保 dependencies-web 同步到当前版本
+    let version = source_version(project);
+    if let Ok(manifest_path) = sync_work_manifest(project, &version) {
+        if result.get("work_manifest").is_none() {
+            let mut patched = result.clone();
+            patched["work_manifest"] = json!(manifest_path.to_string_lossy());
+            return Ok(patched);
+        }
+    }
     Ok(result)
 }
 
-/// `screen_sync`：把源码打包并快速同步到 screen 部署目录（更新 dytes.lock 触发刷新）。
+/// `screen_sync`：把源码打包并快速同步到 screen 部署目录（更新工作目录 dytes.json 的 dependencies-web 与 dytes.lock）。
 pub fn screen_sync(req: &Value) -> Result<Value, (i32, String)> {
     let project = resolve_project(req)?;
     let skip_pack = field_bool(req, "skip_pack");
