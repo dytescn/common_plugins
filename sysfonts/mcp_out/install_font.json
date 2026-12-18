@@ -1,12 +1,12 @@
 {
   "name": "install_font",
-  "description": "安装指定字体文件",
+  "description": "安装指定字体文件到系统字体目录（全系统安装：Windows 写入 %SystemRoot%\\Fonts 与 HKLM 注册表，Linux 写入 /usr/share/fonts，macOS 写入 /Library/Fonts；需要管理员权限）",
   "inputSchema": {
     "type": "object",
     "properties": {
       "font_path": {
         "type": "string",
-        "description": "字体文件完整路径"
+        "description": "字体文件完整路径或相对路径"
       }
     },
     "required": [
