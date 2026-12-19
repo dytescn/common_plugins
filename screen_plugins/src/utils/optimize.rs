@@ -768,6 +768,16 @@ pub fn first_load_apply(req: &Value) -> Result<Value, (i32, String)> {
         &changed_files,
         status,
     )?;
+    let workspace = if applied.is_empty() {
+        Value::Null
+    } else {
+        crate::utils::workspace::notify_upgrade(
+            &project,
+            "optimize",
+            None,
+            Some("screen 首次加载优化"),
+        )
+    };
     Ok(json!({
         "screen": project.entry.name,
         "project": project.project,
@@ -780,6 +790,7 @@ pub fn first_load_apply(req: &Value) -> Result<Value, (i32, String)> {
         "changed_files": changed_files,
         "sync": sync_info,
         "log": log_path,
+        "workspace": workspace,
         "live_reload": "screen 监听 <work-dir>/web 下代码文件变动，部署文件写入后会自动刷新页面",
     }))
 }

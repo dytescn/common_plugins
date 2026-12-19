@@ -5,7 +5,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 包名 | `screen_plugins` |
-| 版本 | `0.1.9` |
+| 版本 | `0.1.10` |
 | UUID | `7c140b51-e09c-44b8-b7dd-b28cbd9bd740` |
 | 类型 | `design_plugins`（`plugins_type: chat_plugins`） |
 | 适用 | `targets: ["common"]`，`use_ai: true` |
@@ -66,10 +66,10 @@ screen_plugins/
 | `screen_clis` | 发送 `reload` / `devtools` / `size` / `eval` / `fullscreen` / `windowed` / `quit` |
 | `screen_logs` | 读取 `logs/screen.log` 末尾若干行 |
 | `screen_read_source` | 读取项目源文件（默认 `assets/css/base.css`，支持 index.html / js / css） |
-| `screen_edit` | 修改源码（预设 / replace_text / write_file），有构建脚本时自动构建同步 |
-| `screen_sync` | 构建并快速同步到部署目录，更新工作目录 `dytes.json`（`dependencies-web`）与 `dytes.lock` 触发热刷新 |
-| `screen_publish` | 升版本 + 构建 + `dytes publish` + 同步部署 |
-| `screen_first_load` / `screen_first_load_apply` | 首次加载优化（压缩摘要 → AI → 应用 ops） |
+| `screen_edit` | 修改源码（预设 / replace_text / write_file），有构建脚本时自动构建同步，并调用 workspace_lib 记录设计文件升级 |
+| `screen_sync` | 构建并快速同步到部署目录，更新工作目录 `dytes.json`（`dependencies-web`）与 `dytes.lock` 触发热刷新，并调用 workspace_lib 记录设计文件升级 |
+| `screen_publish` | 升版本 + 构建 + `dytes publish` + 同步部署，成功后调用 workspace_lib 记录发布版本升级 |
+| `screen_first_load` / `screen_first_load_apply` | 首次加载优化（压缩摘要 → AI → 应用 ops），有改动时调用 workspace_lib 记录升级 |
 
 ## 对话入口
 
@@ -98,6 +98,20 @@ screen_plugins/
 - `screen_sync` / legacy 同步在写部署文件的同时更新 `<work-dir>/dytes.json` 的 `dependencies-web[project] = 版本`（缺失时创建最小 app 清单），并保留 `dytes.lock` 更新以兼容 dytes 安装器；
 - `screen.json` 由 screen 自身使用的字段为 `version` / `port` / `project` / `url`（扩展字段会被忽略），源码定位仍优先 `screen.json` 的 `project_dir`（screen_plugins 扩展字段）、`SCREEN_PROJECT_ROOTS` 与参数 `project_dir`。
 - **快速发布**：`screen_publish` 只改 `dytes.json` / `deno.json` 版本号，调用 `deno task build`（旧项目 `deno task pack`），`dytes publish` 后自动同步部署；不再直接改写打包产物。
+
+## 0.1.10 变更：workspace 文件管理联动
+
+`screen_edit` / `screen_sync` / `screen_publish` / `screen_first_load_apply` 成功后会调用
+`./libary/workspace_lib.*` 的 `post_upgrade_screen_design`，把本次变更记录为 workspace 设计文件的升级：
+
+- 写 `design_versions`（版本记录）、`design_version_objects`（`db_name` = 文件 uuid、`collection` = `objects`、
+  `object_uid` = 版本 uuid、`object_info` 含 project / work_dir / web 版本与文件摘要）、
+  `design_file_logs`（`design_uid` = 文件 uuid，`action` = `upgrade`，`remark` 为来源 action），
+  并更新 `design_files.latest_version_uuid` / `latest_version_name`；
+- 手动 `screen_publish`（`dry_run=false` 且发布成功）记录发布版本号；`dry_run` 不记录；
+- 补齐工作目录 `screen.json` 缺失的 `file_uuid` / `file_name` / `project` / `project_dir`（不覆盖已有值）；
+- 各接口返回体新增 `workspace` 字段：`{ "ok": true, "upgrade": {...} }` 或
+  `{ "ok": false, "error": "..." }`；未注册的 screen 文件或 workspace_lib 不可用不会阻断 screen 操作。
 
 ## 构建与测试
 

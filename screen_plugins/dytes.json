@@ -1,7 +1,7 @@
 {
   "name": "screen_plugins",
   "uuid": "7c140b51-e09c-44b8-b7dd-b28cbd9bd740",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "screen 数字大屏操作插件：screen 是静态网页加载器（web/index.html + js + css）；在 AI 对话中读取/修改 screen 项目源码（index.html / js / css）、构建并快速同步到部署目录、用 dytes publish 升级版本发布，以及启动/停止/重载/状态/日志/clis 调试。",
   "keywords": [
     "screen",

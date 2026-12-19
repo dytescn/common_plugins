@@ -11,6 +11,7 @@ use std::process::{Command, Stdio};
 
 use crate::utils::cjson::clip_text;
 use crate::utils::screen;
+use crate::utils::workspace;
 
 #[derive(Debug, Clone)]
 pub struct ScreenProject {
@@ -556,6 +557,7 @@ pub fn screen_sync(req: &Value) -> Result<Value, (i32, String)> {
     let project = resolve_project(req)?;
     let skip_pack = field_bool(req, "skip_pack");
     let sync = project_sync(&project, skip_pack).map_err(|err| (500100, err))?;
+    let workspace = workspace::notify_upgrade(&project, "sync", None, None);
     Ok(json!({
         "screen": project.entry.name,
         "work_dir": project.entry.work_dir.to_string_lossy(),
@@ -564,6 +566,7 @@ pub fn screen_sync(req: &Value) -> Result<Value, (i32, String)> {
         "deploy_dir": project.deploy_dir.to_string_lossy(),
         "build_script": project_has_build(&project),
         "sync": sync,
+        "workspace": workspace,
         "live_reload": "部署文件写入后 screen 的 web_watch 会自动刷新页面",
     }))
 }
@@ -1099,6 +1102,7 @@ pub fn screen_edit(req: &Value) -> Result<Value, (i32, String)> {
             )
         })?;
     }
+    let workspace = workspace::notify_upgrade(&project, "edit", None, None);
     Ok(json!({
         "screen": project.entry.name,
         "project": project.project,
@@ -1108,6 +1112,7 @@ pub fn screen_edit(req: &Value) -> Result<Value, (i32, String)> {
         "changed_files": changed_files,
         "build_script": has_build,
         "sync": sync_info,
+        "workspace": workspace,
         "live_reload": if has_build {
             "已通过项目构建脚本重新打包并同步部署目录，screen 监听 web 变动会自动刷新页面"
         } else {
@@ -1411,6 +1416,20 @@ pub fn screen_publish(req: &Value) -> Result<Value, (i32, String)> {
         }
     }
 
+    let workspace = if !dry_run && output.status.success() {
+        workspace::notify_upgrade(
+            &project,
+            "publish",
+            Some(new_version.as_str()),
+            Some(&format!(
+                "发布 screen 项目 {} 版本 {}",
+                project.project, new_version
+            )),
+        )
+    } else {
+        Value::Null
+    };
+
     Ok(json!({
         "screen": project.entry.name,
         "project": project.project,
@@ -1430,5 +1449,6 @@ pub fn screen_publish(req: &Value) -> Result<Value, (i32, String)> {
         },
         "sync": sync_info,
         "synced_deploy_files": synced,
+        "workspace": workspace,
     }))
 }
