@@ -43,6 +43,10 @@ FFI-Symbol: screen_list
 | `screen_first_load_apply` | `post_screen_first_load_apply` | 解析 AI 返回的 JSON ops，应用到目录并写改动日志 |
 | `chat` | `post_chat` | 对话入口（chatllm `chat_plugins` 阶段回调） |
 
+`screen_edit` / `screen_sync` / `screen_publish` / `screen_first_load_apply` 的响应 `data` 额外包含
+`workspace` 字段（`{ ok, upgrade }` 或 `{ ok: false, error }`），表示本次变更是否已通过
+`workspace_lib.post_upgrade_screen_design` 记录为设计文件升级（失败不阻断主操作）。
+
 ## 目标选择
 
 除 `screen_list` 与 `chat` 外，操作类接口需要目标，可用字段任一：
