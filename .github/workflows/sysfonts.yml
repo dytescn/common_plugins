@@ -12,19 +12,18 @@ permissions:
 jobs:
   publish:
     name: Publish (${{ matrix.platform }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform == 'windows_x64' && 'windows-latest' || matrix.platform == 'linux_x64' && 'ubuntu-22.04' || matrix.platform == 'linux_arm64' && 'ubuntu-22.04-arm' || matrix.platform == 'macos_x64' && 'macos-15-intel' || matrix.platform == 'macos_arm64' && 'macos-15' || 'ubuntu-22.04' }}
     strategy:
       fail-fast: false
-      # 串行发布：三个平台都会更新同一份 packages.json，并发会互相覆盖。
+      # 串行发布：多平台都会更新同一份 dytes.json / packages.json，并发会互相覆盖。
       max-parallel: 1
       matrix:
-        include:
-          - os: windows-latest
-            platform: windows
-          - os: ubuntu-latest
-            platform: linux
-          - os: macos-latest
-            platform: macos
+        platform:
+          - windows_x64
+          - linux_x64
+          - linux_arm64
+          - macos_x64
+          - macos_arm64
     steps:
       - uses: actions/checkout@v4
 
@@ -57,20 +56,26 @@ jobs:
           cargo build --release
 
       - name: Check package
-        uses: dytescn/dytes@v0.3.11
+        uses: dytescn/dytes@v0.3.14
+        env:
+          DYTES_PLATFORM: ${{ matrix.platform }}
         with:
           command: check
           dir: sysfonts
 
       - name: Preview publish plan
-        uses: dytescn/dytes@v0.3.11
+        uses: dytescn/dytes@v0.3.14
+        env:
+          DYTES_PLATFORM: ${{ matrix.platform }}
         with:
           command: publish
           args: --dry-run
           dir: sysfonts
 
       - name: Publish
-        uses: dytescn/dytes@v0.3.11
+        uses: dytescn/dytes@v0.3.14
+        env:
+          DYTES_PLATFORM: ${{ matrix.platform }}
         with:
           command: publish
           dir: sysfonts

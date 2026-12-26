@@ -20,5 +20,8 @@
         "type": "boolean"
       }
     }
-  }
+  },
+  "uuid": "ea8e80c2-3d32-4fb4-a5d6-fab704536331:export_font",
+  "ffi_symbol": "post_export_font",
+  "title": "导出字体文件"
 }

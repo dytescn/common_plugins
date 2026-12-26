@@ -14,5 +14,8 @@
         }
       }
     }
-  }
+  },
+  "uuid": "ea8e80c2-3d32-4fb4-a5d6-fab704536331:system_fonts",
+  "ffi_symbol": "post_system_fonts",
+  "title": "列出系统已安装字体"
 }
