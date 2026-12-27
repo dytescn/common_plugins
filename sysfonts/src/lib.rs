@@ -105,6 +105,7 @@ fn resolve_source(raw: &str) -> Result<PathBuf, String> {
     Ok(source)
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn strip_font_name_suffix(name: &str) -> String {
     if name.ends_with(')') {
         if let Some(index) = name.rfind(" (") {
